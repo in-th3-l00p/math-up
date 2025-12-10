@@ -2,7 +2,7 @@ import { mutation } from "../_generated/server";
 
 export const ensureUser = mutation({
     args: { },
-    handler: async (ctx, args) => {
+    handler: async (ctx) => {
         const identity = await ctx.auth.getUserIdentity();
         if (!identity || !identity.subject) {
             throw new Error("Unauthorized");
@@ -14,8 +14,8 @@ export const ensureUser = mutation({
             .withIndex("by_clerkId", (q) => q.eq("clerkId", clerkId))
             .first();
         if (!user) {
-            return (await ctx.db.insert("users", { clerkId })).toString();
+            return (await ctx.db.insert("users", { clerkId }));
         }
-        return user._id.toString();
+        return user._id;
     },
 });

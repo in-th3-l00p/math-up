@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Mic, Send } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useAction } from "convex/react";
-import { api } from "../../../convex/_generated/api";
+import { api } from "@/convex/_generated/api";
+import { useAction, useMutation } from "convex/react";
+import { useUIMessages } from "@convex-dev/agent/react";
 
 type ChatRole = "system" | "user" | "assistant";
 
@@ -38,35 +39,62 @@ function ChatMessageCard({ message }: ChatMessageCardProps) {
 }
 
 export function AgentChat() {
-  const chatAction = useAction(api.ai.actions.chatAgentAction);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const ensureThreadId = useMutation(api.ai.mutations.ensureThreadId);
+  const sendMessageAction = useAction(api.ai.action.sendMessage);
+  const [threadId, setThreadId] = useState<string | null>(null);
   const [input, setInput] = useState("");
+  const [isSending, setIsSending] = useState(false);
 
-  function handleSend(e: React.FormEvent) {
+  const uiMessagesResult = useUIMessages(
+    api.ai.queries.getMessages, 
+    (threadId === null ? "skip" : { threadId }) as any, 
+    {
+      initialNumItems: 10
+    }
+  );
+
+  useEffect(() => {
+    ensureThreadId()
+      .then(setThreadId)
+      .catch(console.error);
+  }, [ensureThreadId]);
+
+  const messages: ChatMessage[] = uiMessagesResult.status === "LoadingFirstPage" 
+    ? [] 
+    : uiMessagesResult.results.map((msg: any, index: number) => ({
+        id: msg.id || String(index),
+        role: msg.role as ChatRole,
+        content: msg.text || "",
+      }));
+
+  async function handleSend(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed) return;
+    if (!trimmed || isSending) return;
 
-    chatAction({ message: trimmed });
-
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: String(prev.length + 1),
-        role: "user",
-        content: trimmed,
-      },
-    ]);
+    setIsSending(true);
     setInput("");
+    
+    try {
+      await sendMessageAction({
+        prompt: trimmed
+      });
+    } catch (error) {
+      console.error("Failed to send message:", error);
+    } finally {
+      setIsSending(false);
+    }
   }
+
+  if (threadId === null)
+    return <></>;
 
   return (
     <Card className="mt-8 text-left">
       <CardHeader>
         <CardTitle>Agent chat</CardTitle>
         <CardDescription>
-          A focused space to talk with your math theory agent. These messages are just mock data
-          for now.
+          A focused space to talk with your math theory agent.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -82,8 +110,15 @@ export function AgentChat() {
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask a question, outline a proof, or paste a problem..."
             autoComplete="off"
+            disabled={isSending}
           />
-          <Button type="submit" size="icon" variant="default" aria-label="Send message">
+          <Button 
+            type="submit" 
+            size="icon" 
+            variant="default" 
+            aria-label="Send message"
+            disabled={isSending || !input.trim()}
+          >
             <Send className="size-4" />
           </Button>
           <Button type="button" size="icon" variant="outline" aria-label="Record with mic">
