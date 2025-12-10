@@ -6,6 +6,8 @@ import { Mic, Send } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAction } from "convex/react";
+import { api } from "../../../convex/_generated/api";
 
 type ChatRole = "system" | "user" | "assistant";
 
@@ -14,25 +16,6 @@ type ChatMessage = {
   role: ChatRole;
   content: string;
 };
-
-const initialMessages: ChatMessage[] = [
-  {
-    id: "1",
-    role: "system",
-    content: "Welcome back. Let’s pick up where you left off in algebraic topology.",
-  },
-  {
-    id: "2",
-    role: "user",
-    content: "Help me understand why homotopy equivalent spaces have isomorphic fundamental groups.",
-  },
-  {
-    id: "3",
-    role: "assistant",
-    content:
-      "Sketch the homotopies between loops induced by the maps in the equivalence and show they respect concatenation. We can walk through a full proof when you’re ready.",
-  },
-];
 
 type ChatMessageCardProps = {
   message: ChatMessage;
@@ -55,13 +38,16 @@ function ChatMessageCard({ message }: ChatMessageCardProps) {
 }
 
 export function AgentChat() {
-  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const chatAction = useAction(api.ai.actions.chatAgentAction);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
 
   function handleSend(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed) return;
+
+    chatAction({ message: trimmed });
 
     setMessages((prev) => [
       ...prev,

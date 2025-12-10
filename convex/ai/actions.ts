@@ -1,20 +1,19 @@
 import { action } from "../_generated/server";
 import { v } from "convex/values";
 import chatAgent from "./agent";
+import { internal } from "../_generated/api";
+
 
 export const chatAgentAction = action({
     args: {
-        userId: v.id("users"),
-        threadId: v.string(),
         message: v.string(),
     },
     handler: async (ctx, args) => {
-        const result = await chatAgent.generateText(
+        const threadId: string = await ctx.runMutation(internal.ai.mutations.internalEnsureThread, {});
+        await chatAgent.generateText(
             ctx, 
-            { threadId: args.threadId }, 
+            { threadId }, 
             { prompt: args.message }
         );
-
-        return result.text;
     },
 });

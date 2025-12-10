@@ -8,10 +8,9 @@
  * @module
  */
 
-import type * as agent_actions from "../agent/actions.js";
-import type * as agent_agent from "../agent/agent.js";
-import type * as agent_index from "../agent/index.js";
-import type * as agent_mutations from "../agent/mutations.js";
+import type * as ai_actions from "../ai/actions.js";
+import type * as ai_agent from "../ai/agent.js";
+import type * as ai_mutations from "../ai/mutations.js";
 import type * as users_index from "../users/index.js";
 import type * as users_mutations from "../users/mutations.js";
 
@@ -22,10 +21,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  "agent/actions": typeof agent_actions;
-  "agent/agent": typeof agent_agent;
-  "agent/index": typeof agent_index;
-  "agent/mutations": typeof agent_mutations;
+  "ai/actions": typeof ai_actions;
+  "ai/agent": typeof ai_agent;
+  "ai/mutations": typeof ai_mutations;
   "users/index": typeof users_index;
   "users/mutations": typeof users_mutations;
 }>;
