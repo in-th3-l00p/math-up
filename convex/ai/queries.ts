@@ -1,19 +1,19 @@
 import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { api, components } from "../_generated/api";
-import { listUIMessages, UIMessage } from "@convex-dev/agent";
-import { paginationOptsValidator, PaginationResult } from "convex/server";
+import { listUIMessages, vStreamArgs, syncStreams } from "@convex-dev/agent";
+import { paginationOptsValidator } from "convex/server";
 import { Doc } from "../_generated/dataModel";
 
 export const getMessages = query({
-    args: { threadId: v.nullable(v.string()), paginationOpts: paginationOptsValidator },
-    handler: async (ctx, { threadId, paginationOpts }): Promise<PaginationResult<UIMessage>> => {
-        if (threadId === null)
-            return {
-                page: [],
-                isDone: false,
-                continueCursor: ""
-            };
+    args: { 
+        threadId: v.string(), 
+        paginationOpts: paginationOptsValidator,
+        streamArgs: vStreamArgs,
+    },
+    handler: async (ctx, args) => {
+        const { threadId, paginationOpts, streamArgs } = args;
+        
         const user: Doc<"users"> = await ctx.runQuery(api.users.queries.getCurrentUser, {});
         const ownedThread = await ctx.db
             .query("threads")
@@ -22,9 +22,16 @@ export const getMessages = query({
         if (!ownedThread || ownedThread.threadId != threadId)
             throw new Error("Unauthorized");
 
-        return await listUIMessages(ctx, components.agent, {
+        const paginated = await listUIMessages(ctx, components.agent, {
             threadId,
             paginationOpts,
         });
+
+        const streams = await syncStreams(ctx, components.agent, {
+            threadId,
+            streamArgs,
+        });
+
+        return { ...paginated, streams };
     }
 });

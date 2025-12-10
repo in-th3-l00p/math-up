@@ -9,6 +9,8 @@ export const sendMessage = action({
     },
     handler: async (ctx, { prompt }) => {
         const threadId: string = await ctx.runMutation(api.ai.mutations.ensureThreadId, {});
-        await chatAgent.generateText(ctx, { threadId }, { prompt });
+        await chatAgent.streamText(ctx, { threadId }, { prompt }, { 
+            saveStreamDeltas: true 
+        });
     },
 });

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
 import { useAction, useMutation } from "convex/react";
-import { useUIMessages } from "@convex-dev/agent/react";
+import { useUIMessages, useSmoothText } from "@convex-dev/agent/react";
 
 type ChatRole = "system" | "user" | "assistant";
 
@@ -20,11 +20,17 @@ type ChatMessage = {
 
 type ChatMessageCardProps = {
   message: ChatMessage;
+  isStreaming?: boolean;
 };
 
-function ChatMessageCard({ message }: ChatMessageCardProps) {
+function ChatMessageCard({ message, isStreaming }: ChatMessageCardProps) {
   const label =
     message.role === "user" ? "You" : message.role === "assistant" ? "Agent" : "Session";
+
+  // Use smooth text streaming for assistant messages
+  const [visibleText] = useSmoothText(message.content, {
+    startStreaming: isStreaming,
+  });
 
   return (
     <Card className="border-muted/50 bg-background/60 text-left">
@@ -32,7 +38,7 @@ function ChatMessageCard({ message }: ChatMessageCardProps) {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {label}
         </p>
-        <p className="text-sm leading-relaxed text-foreground/90">{message.content}</p>
+        <p className="text-sm leading-relaxed text-foreground/90">{visibleText}</p>
       </CardContent>
     </Card>
   );
@@ -49,7 +55,8 @@ export function AgentChat() {
     api.ai.queries.getMessages, 
     (threadId === null ? "skip" : { threadId }) as any, 
     {
-      initialNumItems: 10
+      initialNumItems: 10,
+      stream: true
     }
   );
 
@@ -59,13 +66,15 @@ export function AgentChat() {
       .catch(console.error);
   }, [ensureThreadId]);
 
-  const messages: ChatMessage[] = uiMessagesResult.status === "LoadingFirstPage" 
-    ? [] 
-    : uiMessagesResult.results.map((msg: any, index: number) => ({
-        id: msg.id || String(index),
-        role: msg.role as ChatRole,
-        content: msg.text || "",
-      }));
+  const messagesWithStreaming: Array<ChatMessage & { isStreaming?: boolean }> = 
+    uiMessagesResult.status === "LoadingFirstPage" 
+      ? [] 
+      : uiMessagesResult.results.map((msg: any, index: number) => ({
+          id: msg.id || String(index),
+          role: msg.role as ChatRole,
+          content: msg.text || "",
+          isStreaming: msg.status === "streaming",
+        }));
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -99,8 +108,12 @@ export function AgentChat() {
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-3">
-          {messages.map((message) => (
-            <ChatMessageCard key={message.id} message={message} />
+          {messagesWithStreaming.map((message) => (
+            <ChatMessageCard 
+              key={message.id} 
+              message={message} 
+              isStreaming={message.isStreaming}
+            />
           ))}
         </div>
 
