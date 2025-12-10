@@ -1,5 +1,7 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { AgentChat } from "./components/agent-chat";
+import { DashboardHeader } from "./components/dashboard-header";
 
 export default async function DashboardPage() {
   const { userId } = await auth();
@@ -8,17 +10,18 @@ export default async function DashboardPage() {
     redirect("/sign-in");
   }
 
+  const user = await currentUser();
+  const displayName =
+    user?.fullName ??
+    user?.username ??
+    user?.primaryEmailAddress?.emailAddress ??
+    "Math explorer";
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-center px-4">
-      <div className="max-w-2xl text-center space-y-4">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Your Math-Up Dashboard
-        </h1>
-        <p className="text-sm text-muted-foreground sm:text-base">
-          This is your workspace for exploring problem sets, drafting proofs,
-          and chatting with your math theory AI agent. Build out your tools and
-          flows here.
-        </p>
+      <div className="max-w-2xl w-full space-y-8">
+        <DashboardHeader displayName={displayName} />
+        <AgentChat />
       </div>
     </main>
   );
