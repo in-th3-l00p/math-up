@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Mic, Send } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,12 +33,12 @@ function ChatMessageCard({ message, isStreaming }: ChatMessageCardProps) {
   });
 
   return (
-    <Card className="border-muted/50 bg-background/60 text-left">
-      <CardContent className="space-y-1 py-3">
+    <Card className="border-muted bg-muted/40 text-left">
+      <CardContent className="space-y-2 py-4 px-4">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {label}
         </p>
-        <p className="text-sm leading-relaxed text-foreground/90">{visibleText}</p>
+        <p className="text-sm leading-relaxed text-foreground">{visibleText}</p>
       </CardContent>
     </Card>
   );
@@ -50,6 +50,8 @@ export function AgentChat() {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
 
   const uiMessagesResult = useUIMessages(
     api.ai.queries.getMessages, 
@@ -76,6 +78,21 @@ export function AgentChat() {
           isStreaming: msg.status === "streaming",
         }));
 
+  useEffect(() => {
+    if (shouldAutoScroll && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+    }
+  }, [messagesWithStreaming, shouldAutoScroll]);
+
+  const handleScroll = () => {
+    if (!scrollContainerRef.current) return;
+    
+    const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
+    const isNearBottom = scrollHeight - scrollTop - clientHeight < 100;
+    
+    setShouldAutoScroll(isNearBottom);
+  };
+
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = input.trim();
@@ -83,6 +100,7 @@ export function AgentChat() {
 
     setIsSending(true);
     setInput("");
+    setShouldAutoScroll(true);
     
     try {
       await sendMessageAction({
@@ -107,7 +125,11 @@ export function AgentChat() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="space-y-3">
+        <div 
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="space-y-3 h-[500px] overflow-y-auto pr-2"
+        >
           {messagesWithStreaming.map((message) => (
             <ChatMessageCard 
               key={message.id} 
