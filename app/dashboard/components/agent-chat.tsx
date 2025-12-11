@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Mic, Send } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { useSmoothText } from "@convex-dev/agent/react";
 import { useAgentMessages, ChatMessage } from "../hooks/useAgentMessages";
 import { useAgentThread } from "../hooks/useAgentThread";
 import { useAutoScroll } from "../hooks/useAutoScroll";
+import { useMicTranscription } from "../hooks/useMicTranscription";
 
 type ChatMessageCardProps = {
   message: ChatMessage;
@@ -51,6 +52,13 @@ export function AgentChat() {
   const [isSending, setIsSending] = useState(false);
   const { messages: messagesWithStreaming } = useAgentMessages(threadId);
   const { scrollContainerRef, handleScroll } = useAutoScroll(messagesWithStreaming);
+  const { isRecording, transcript, toggleRecording } = useMicTranscription({ enabled: true });
+
+  useEffect(() => {
+    if (!isSending && transcript) {
+      setInput(transcript);
+    }
+  }, [transcript, isSending]);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -114,7 +122,14 @@ export function AgentChat() {
           >
             <Send className="size-4" />
           </Button>
-          <Button type="button" size="icon" variant="outline" aria-label="Record with mic">
+          <Button
+            type="button"
+            size="icon"
+            variant={isRecording ? "default" : "outline"}
+            aria-label={isRecording ? "Stop recording" : "Record with mic"}
+            aria-pressed={isRecording}
+            onClick={toggleRecording}
+          >
             <Mic className="size-4" />
           </Button>
         </form>
