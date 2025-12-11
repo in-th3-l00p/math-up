@@ -10,6 +10,7 @@ export function useMicTranscription(options: UseMicTranscriptionOptions = {}) {
   const [isRecording, setIsRecording] = useState(false);
   const [transcript, setTranscript] = useState("");
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const isRecordingRef = useRef(false);
   const chunksRef = useRef<BlobPart[]>([]);
 
   useEffect(() => {
@@ -24,6 +25,7 @@ export function useMicTranscription(options: UseMicTranscriptionOptions = {}) {
     if (!options.enabled) return;
 
     if (isRecording) {
+      isRecordingRef.current = false;
       mediaRecorderRef.current?.stop();
       setIsRecording(false);
       return;
@@ -36,20 +38,19 @@ export function useMicTranscription(options: UseMicTranscriptionOptions = {}) {
       });
 
       mediaRecorderRef.current = mediaRecorder;
+      isRecordingRef.current = true;
       chunksRef.current = [];
 
       mediaRecorder.ondataavailable = async (event) => {
-        if (event.data.size > 0) {
-          chunksRef.current.push(event.data);
-        }
-      };
-
-      mediaRecorder.onstop = async () => {
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
-        chunksRef.current = [];
-        const arrayBuffer = await blob.arrayBuffer();
+        if (!isRecordingRef.current) return;
+        if (event.data.size === 0) return;
 
         try {
+          // Keep all chunks so far and always send the full recording.
+          chunksRef.current.push(event.data);
+          const fullBlob = new Blob(chunksRef.current, { type: "audio/webm" });
+          const arrayBuffer = await fullBlob.arrayBuffer();
+
           const res = await fetch("/api/transcribe", {
             method: "POST",
             headers: {
@@ -61,7 +62,8 @@ export function useMicTranscription(options: UseMicTranscriptionOptions = {}) {
           if (res.ok) {
             const data = (await res.json()) as { text?: string };
             if (data.text) {
-              setTranscript((prev) => (prev ? `${prev} ${data.text}` : data.text));
+              // API returns a transcription for the full audio; just replace.
+              setTranscript(data.text);
             }
           } else {
             console.error("Transcription request failed", await res.text());
@@ -69,11 +71,15 @@ export function useMicTranscription(options: UseMicTranscriptionOptions = {}) {
         } catch (error) {
           console.error("Transcription network error", error);
         }
+      };
 
+      mediaRecorder.onstop = () => {
+        isRecordingRef.current = false;
         stream.getTracks().forEach((track) => track.stop());
       };
 
-      mediaRecorder.start();
+      // Request small chunks regularly so we can transcribe incrementally.
+      mediaRecorder.start(1000);
       setTranscript("");
       setIsRecording(true);
     } catch (error) {
