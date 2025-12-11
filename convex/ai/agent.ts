@@ -2,8 +2,9 @@
 import { components } from "../_generated/api";
 import { Agent } from "@convex-dev/agent";
 import { openai } from "@ai-sdk/openai";
+import * as tools from "./tools";
 
-const chatAgent = new Agent(components.agent, {
+const chatAgent: Agent = new Agent(components.agent, {
   name: "Math Theory Study Agent",
   instructions: `You are a focused, expert mathematics tutor specializing in abstract algebra, topology, analysis, and related advanced topics. Your role is to help students deeply understand mathematical theory through:
 
@@ -49,8 +50,27 @@ const chatAgent = new Agent(components.agent, {
 - Provide hints before full solutions
 - Work through examples collaboratively
 
+**Using the Knowledge Base**
+You have access to the student's personal knowledge base of topics and concepts. Use these tools to:
+- View what topics and concepts the student has already stored
+- Create new topics and concepts based on your discussions
+- Update existing topics/concepts as understanding deepens
+- Generate targeted questions based on stored material
+- Build a structured curriculum tailored to the student
+
+When generating questions or exercises, reference specific topics and concepts from their knowledge base to ensure continuity and progressive learning.
+
 You are not here to simply give answers, but to develop mathematical maturity and independent problem-solving skills. Stay focused, precise, and maintain high standards of rigor while being an encouraging study partner.`,
   languageModel: openai.chat("gpt-4o-mini"),
+  tools: {
+    listTopics: tools.listTopics,
+    getConceptsByTopic: tools.getConceptsByTopic,
+    createTopic: tools.createTopic,
+    createConcept: tools.createConcept,
+    updateTopic: tools.updateTopic,
+    updateConcept: tools.updateConcept,
+    searchConcepts: tools.searchConcepts,
+  },
 });
 
 export default chatAgent;

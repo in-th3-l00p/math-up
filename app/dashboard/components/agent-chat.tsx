@@ -10,7 +10,7 @@ import { api } from "@/convex/_generated/api";
 import { useAction, useMutation } from "convex/react";
 import { useUIMessages, useSmoothText } from "@convex-dev/agent/react";
 
-type ChatRole = "system" | "user" | "assistant";
+type ChatRole = "system" | "user" | "assistant" | "tool";
 
 type ChatMessage = {
   id: string;
@@ -25,7 +25,13 @@ type ChatMessageCardProps = {
 
 function ChatMessageCard({ message, isStreaming }: ChatMessageCardProps) {
   const label =
-    message.role === "user" ? "You" : message.role === "assistant" ? "Agent" : "Session";
+    message.role === "user"
+      ? "You"
+      : message.role === "assistant"
+      ? "Agent"
+      : message.role === "tool"
+      ? "Tool"
+      : "Session";
 
   const [visibleText] = useSmoothText(message.content, {
     startStreaming: isStreaming,
@@ -67,15 +73,51 @@ export function AgentChat() {
       .catch(console.error);
   }, [ensureThreadId]);
 
-  const messagesWithStreaming: Array<ChatMessage & { isStreaming?: boolean }> = 
-    uiMessagesResult.status === "LoadingFirstPage" 
-      ? [] 
-      : uiMessagesResult.results.map((msg: any, index: number) => ({
-          id: msg.id || String(index),
-          role: msg.role as ChatRole,
-          content: msg.text || "",
-          isStreaming: msg.status === "streaming",
-        }));
+  const messagesWithStreaming: Array<ChatMessage & { isStreaming?: boolean }> =
+    uiMessagesResult.status === "LoadingFirstPage"
+      ? []
+      : uiMessagesResult.results.map((msg: any, index: number) => {
+          const base: ChatMessage & { isStreaming?: boolean } = {
+            id: msg.id || String(index),
+            role: (msg.role as ChatRole) ?? "system",
+            content: msg.text || "",
+            isStreaming: msg.status === "streaming",
+          };
+
+          if (!base.content && Array.isArray(msg.parts)) {
+            const toolPart = msg.parts.find(
+              (p: any) => typeof p.type === "string" && p.type.startsWith("tool-")
+            );
+
+            if (toolPart) {
+              const toolName = toolPart.type.replace(/^tool-/, "");
+              let outputSummary = "";
+
+              if (toolPart.state === "output-available") {
+                const output = toolPart.output;
+                if (Array.isArray(output)) {
+                  outputSummary = `${output.length} result${output.length === 1 ? "" : "s"}`;
+                } else if (output && typeof output === "object" && "message" in output) {
+                  outputSummary = (output as any).message;
+                } else if (output !== undefined) {
+                  try {
+                    outputSummary = JSON.stringify(output);
+                  } catch {
+                    outputSummary = String(output);
+                  }
+                }
+                base.content = `Tool '${toolName}' completed: ${outputSummary}`;
+              } else {
+                base.content = `Tool '${toolName}' called.`;
+              }
+
+              base.role = "tool";
+              base.isStreaming = false;
+            }
+          }
+
+          return base;
+        });
 
   useEffect(() => {
     if (shouldAutoScroll && scrollContainerRef.current) {

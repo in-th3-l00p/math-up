@@ -12,6 +12,7 @@ import type * as ai_action from "../ai/action.js";
 import type * as ai_agent from "../ai/agent.js";
 import type * as ai_mutations from "../ai/mutations.js";
 import type * as ai_queries from "../ai/queries.js";
+import type * as ai_tools from "../ai/tools.js";
 import type * as concepts_mutations from "../concepts/mutations.js";
 import type * as concepts_queries from "../concepts/queries.js";
 import type * as topics_mutations from "../topics/mutations.js";
@@ -30,6 +31,7 @@ declare const fullApi: ApiFromModules<{
   "ai/agent": typeof ai_agent;
   "ai/mutations": typeof ai_mutations;
   "ai/queries": typeof ai_queries;
+  "ai/tools": typeof ai_tools;
   "concepts/mutations": typeof concepts_mutations;
   "concepts/queries": typeof concepts_queries;
   "topics/mutations": typeof topics_mutations;
