@@ -1,22 +1,17 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useState } from "react";
 import { Mic, Send } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
-import { useAction, useMutation } from "convex/react";
-import { useUIMessages, useSmoothText } from "@convex-dev/agent/react";
-
-type ChatRole = "system" | "user" | "assistant" | "tool";
-
-type ChatMessage = {
-  id: string;
-  role: ChatRole;
-  content: string;
-};
+import { useAction } from "convex/react";
+import { useSmoothText } from "@convex-dev/agent/react";
+import { useAgentMessages, ChatMessage } from "../hooks/useAgentMessages";
+import { useAgentThread } from "../hooks/useAgentThread";
+import { useAutoScroll } from "../hooks/useAutoScroll";
 
 type ChatMessageCardProps = {
   message: ChatMessage;
@@ -50,130 +45,12 @@ function ChatMessageCard({ message, isStreaming }: ChatMessageCardProps) {
 }
 
 export function AgentChat() {
-  const ensureThreadId = useMutation(api.ai.mutations.ensureThreadId);
   const sendMessageAction = useAction(api.ai.action.sendMessage);
-  const [threadId, setThreadId] = useState<string | null>(null);
+  const { threadId } = useAgentThread();
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
-
-  const uiMessagesResult = useUIMessages(
-    api.ai.queries.getMessages, 
-    (threadId === null ? "skip" : { threadId }) as any, 
-    {
-      initialNumItems: 10,
-      stream: true
-    }
-  );
-
-  useEffect(() => {
-    ensureThreadId()
-      .then(setThreadId)
-      .catch(console.error);
-  }, [ensureThreadId]);
-
-  const messagesWithStreaming: Array<ChatMessage & { isStreaming?: boolean }> =
-    uiMessagesResult.status === "LoadingFirstPage"
-      ? []
-      : uiMessagesResult.results.reduce(
-          (all: Array<ChatMessage & { isStreaming?: boolean }>, msg: any, index: number) => {
-            const base: ChatMessage & { isStreaming?: boolean } = {
-              id: msg.id || String(index),
-              role: (msg.role as ChatRole) ?? "system",
-              content: msg.text || "",
-              isStreaming: msg.status === "streaming",
-            };
-
-            let extraAssistantMessage: ChatMessage | null = null;
-
-            if (Array.isArray(msg.parts)) {
-              const toolPart = msg.parts.find(
-                (p: any) => typeof p.type === "string" && p.type.startsWith("tool-")
-              );
-
-              if (toolPart) {
-                const toolName: string = toolPart.type.replace(/^tool-/, "");
-
-                if (!base.content) {
-                  let outputSummary = "";
-
-                  if (toolPart.state === "output-available") {
-                    const output = toolPart.output;
-                    if (Array.isArray(output)) {
-                      outputSummary = `${output.length} result${output.length === 1 ? "" : "s"}`;
-                    } else if (output && typeof output === "object" && "message" in output) {
-                      outputSummary = (output as any).message;
-                    } else if (output !== undefined) {
-                      try {
-                        outputSummary = JSON.stringify(output);
-                      } catch {
-                        outputSummary = String(output);
-                      }
-                    }
-                    base.content = `Tool '${toolName}' completed: ${outputSummary}`;
-                  } else {
-                    base.content = `Tool '${toolName}' called.`;
-                  }
-
-                  base.role = "tool";
-                  base.isStreaming = false;
-                }
-
-                if (
-                  toolPart.state === "output-available" &&
-                  (toolName === "listTopics" ||
-                    toolName === "getConceptsByTopic" ||
-                    toolName === "searchConcepts")
-                ) {
-                  const output = toolPart.output;
-                  if (Array.isArray(output) && output.length > 0) {
-                    const lines: string[] = [];
-                    for (const item of output) {
-                      const name = (item as any).name ?? "Unnamed";
-                      const description = (item as any).description ?? "";
-                      lines.push(`- ${name}${description ? ` — ${description}` : ""}`);
-                    }
-                    const header =
-                      toolName === "listTopics"
-                        ? "Here are the topics I found:"
-                        : toolName === "getConceptsByTopic"
-                        ? "Here are the concepts for this topic:"
-                        : "Here are the matching concepts:";
-
-                    extraAssistantMessage = {
-                      id: `${base.id}-summary`,
-                      role: "assistant",
-                      content: `${header}\n${lines.join("\n")}`,
-                    };
-                  }
-                }
-              }
-            }
-
-            all.push(base);
-            if (extraAssistantMessage) {
-              all.push({ ...extraAssistantMessage, isStreaming: false });
-            }
-            return all;
-          },
-          []
-        );
-
-  useEffect(() => {
-    if (shouldAutoScroll && scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
-    }
-  }, [messagesWithStreaming, shouldAutoScroll]);
-
-  const handleScroll = () => {
-    if (!scrollContainerRef.current) return;
-    
-    const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
-    const isNearBottom = scrollHeight - scrollTop - clientHeight < 100;
-    
-    setShouldAutoScroll(isNearBottom);
-  };
+  const { messages: messagesWithStreaming } = useAgentMessages(threadId);
+  const { scrollContainerRef, handleScroll } = useAutoScroll(messagesWithStreaming);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -182,7 +59,6 @@ export function AgentChat() {
 
     setIsSending(true);
     setInput("");
-    setShouldAutoScroll(true);
     
     try {
       await sendMessageAction({
