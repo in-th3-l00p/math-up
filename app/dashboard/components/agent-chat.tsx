@@ -76,48 +76,89 @@ export function AgentChat() {
   const messagesWithStreaming: Array<ChatMessage & { isStreaming?: boolean }> =
     uiMessagesResult.status === "LoadingFirstPage"
       ? []
-      : uiMessagesResult.results.map((msg: any, index: number) => {
-          const base: ChatMessage & { isStreaming?: boolean } = {
-            id: msg.id || String(index),
-            role: (msg.role as ChatRole) ?? "system",
-            content: msg.text || "",
-            isStreaming: msg.status === "streaming",
-          };
+      : uiMessagesResult.results.reduce(
+          (all: Array<ChatMessage & { isStreaming?: boolean }>, msg: any, index: number) => {
+            const base: ChatMessage & { isStreaming?: boolean } = {
+              id: msg.id || String(index),
+              role: (msg.role as ChatRole) ?? "system",
+              content: msg.text || "",
+              isStreaming: msg.status === "streaming",
+            };
 
-          if (!base.content && Array.isArray(msg.parts)) {
-            const toolPart = msg.parts.find(
-              (p: any) => typeof p.type === "string" && p.type.startsWith("tool-")
-            );
+            let extraAssistantMessage: ChatMessage | null = null;
 
-            if (toolPart) {
-              const toolName = toolPart.type.replace(/^tool-/, "");
-              let outputSummary = "";
+            if (Array.isArray(msg.parts)) {
+              const toolPart = msg.parts.find(
+                (p: any) => typeof p.type === "string" && p.type.startsWith("tool-")
+              );
 
-              if (toolPart.state === "output-available") {
-                const output = toolPart.output;
-                if (Array.isArray(output)) {
-                  outputSummary = `${output.length} result${output.length === 1 ? "" : "s"}`;
-                } else if (output && typeof output === "object" && "message" in output) {
-                  outputSummary = (output as any).message;
-                } else if (output !== undefined) {
-                  try {
-                    outputSummary = JSON.stringify(output);
-                  } catch {
-                    outputSummary = String(output);
+              if (toolPart) {
+                const toolName: string = toolPart.type.replace(/^tool-/, "");
+
+                if (!base.content) {
+                  let outputSummary = "";
+
+                  if (toolPart.state === "output-available") {
+                    const output = toolPart.output;
+                    if (Array.isArray(output)) {
+                      outputSummary = `${output.length} result${output.length === 1 ? "" : "s"}`;
+                    } else if (output && typeof output === "object" && "message" in output) {
+                      outputSummary = (output as any).message;
+                    } else if (output !== undefined) {
+                      try {
+                        outputSummary = JSON.stringify(output);
+                      } catch {
+                        outputSummary = String(output);
+                      }
+                    }
+                    base.content = `Tool '${toolName}' completed: ${outputSummary}`;
+                  } else {
+                    base.content = `Tool '${toolName}' called.`;
+                  }
+
+                  base.role = "tool";
+                  base.isStreaming = false;
+                }
+
+                if (
+                  toolPart.state === "output-available" &&
+                  (toolName === "listTopics" ||
+                    toolName === "getConceptsByTopic" ||
+                    toolName === "searchConcepts")
+                ) {
+                  const output = toolPart.output;
+                  if (Array.isArray(output) && output.length > 0) {
+                    const lines: string[] = [];
+                    for (const item of output) {
+                      const name = (item as any).name ?? "Unnamed";
+                      const description = (item as any).description ?? "";
+                      lines.push(`- ${name}${description ? ` — ${description}` : ""}`);
+                    }
+                    const header =
+                      toolName === "listTopics"
+                        ? "Here are the topics I found:"
+                        : toolName === "getConceptsByTopic"
+                        ? "Here are the concepts for this topic:"
+                        : "Here are the matching concepts:";
+
+                    extraAssistantMessage = {
+                      id: `${base.id}-summary`,
+                      role: "assistant",
+                      content: `${header}\n${lines.join("\n")}`,
+                    };
                   }
                 }
-                base.content = `Tool '${toolName}' completed: ${outputSummary}`;
-              } else {
-                base.content = `Tool '${toolName}' called.`;
               }
-
-              base.role = "tool";
-              base.isStreaming = false;
             }
-          }
 
-          return base;
-        });
+            all.push(base);
+            if (extraAssistantMessage) {
+              all.push({ ...extraAssistantMessage, isStreaming: false });
+            }
+            return all;
+          },
+          []
+        );
 
   useEffect(() => {
     if (shouldAutoScroll && scrollContainerRef.current) {
