@@ -27,7 +27,6 @@ function ChatMessageCard({ message, isStreaming }: ChatMessageCardProps) {
   const label =
     message.role === "user" ? "You" : message.role === "assistant" ? "Agent" : "Session";
 
-  // Use smooth text streaming for assistant messages
   const [visibleText] = useSmoothText(message.content, {
     startStreaming: isStreaming,
   });
